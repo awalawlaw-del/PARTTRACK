@@ -1264,6 +1264,14 @@
                         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <h6 class="mb-0 fw-bold"><i class="fas fa-list me-2 text-primary"></i>Daftar Input PO <span class="badge bg-primary ms-1" id="poTotalBadge">0</span></h6>
                             <div class="po-proses-col d-flex gap-2 flex-wrap" id="poProsesBar" style="display:none;"></div>
+                            <div class="dropdown">
+                                <button type="button" class="btn btn-sm btn-success fw-bold dropdown-toggle" id="poExportBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-file-excel me-1"></i> Export Excel</button>
+                                <ul class="dropdown-menu">
+                                    <li><button type="button" class="dropdown-item" onclick="poExportExcel('semua')">Semua data</button></li>
+                                    <li class="po-proses-col"><button type="button" class="dropdown-item" onclick="poExportExcel('belum')">Belum Proses saja</button></li>
+                                    <li class="po-proses-col"><button type="button" class="dropdown-item" onclick="poExportExcel('sudah')">Sudah Proses saja</button></li>
+                                </ul>
+                            </div>
                             <div class="input-group input-group-sm" style="max-width:320px;">
                                 <span class="input-group-text bg-light"><i class="fas fa-search"></i></span>
                                 <input type="text" class="form-control" id="poSearch" placeholder="Cari delivery / dealer / program..." oninput="poPage=1; renderInputPO()">
@@ -10481,6 +10489,90 @@ if (_sudahAda) {
         }
         function poSetFilterProses(v) { poFilterProses = (poFilterProses === v) ? '' : v; poPage = 1; renderInputPO(); }
         function poGantiHalaman(d) { poPage += d; renderInputPO(); }
+
+        // ---- Export Input PO ke Excel ----
+        // Mengambil SEMUA data (tidak mengikuti pencarian / halaman). Kolom proses gudang hanya untuk Admin & Warehouse.
+        async function poAmbilStatusSemua(daftar) {
+            const hasil = new Map();
+            const uniq = [...new Set(daftar.map(x => poKunci(x.delivery)).filter(Boolean))];
+            for (let i = 0; i < uniq.length; i += 25) {
+                const vals = [];
+                uniq.slice(i, i + 25).forEach(k => { vals.push(k); if (/^\d+$/.test(k) && k.length < 10) vals.push(k.padStart(10, '0')); });
+                for (let dari = 0; ; dari += 1000) {
+                    const { data, error } = await sb.from('status_pesanan').select('nomor_delivery,shipment_no,billing_no').in('nomor_delivery', vals).order('nomor_delivery').range(dari, dari + 999);
+                    if (error) throw error;
+                    (data || []).forEach(r => { const k = poKunci(r.nomor_delivery); if (!hasil.has(k)) hasil.set(k, []); hasil.get(k).push(r); });
+                    if (!data || data.length < 1000) break;
+                }
+            }
+            return hasil;
+        }
+        // Aturannya sama dengan kolom Status di tabel
+        function poRingkasStatus(rows) {
+            if (!rows || !rows.length) return { status: 'Belum', tahap: 'Belum ada di DB Pesanan' };
+            let terendah = 'Terantar';
+            rows.forEach(r => { const t = getStatusPesananText(r); if ((PO_URUT_STATUS[t] ?? 0) < (PO_URUT_STATUS[terendah] ?? 0)) terendah = t; });
+            return { status: terendah === 'Terantar' ? 'Sudah Terantar' : 'Belum Terantar', tahap: terendah };
+        }
+        let _poSedangExport = false;
+        async function poExportExcel(pilihan) {
+            if (!poBoleh()) { alert('Menu ini hanya untuk Admin, Warehouse, dan Sparepart.'); return; }
+            if (_poSedangExport) return;
+            const pakaiProses = poPunyaProses();
+            if (!pakaiProses) pilihan = 'semua';
+            const semua = (inputPO || []).slice().sort((a, b) => (Number(b.dibuat_at) || 0) - (Number(a.dibuat_at) || 0));
+            const sudahProses = x => dpPeta().has(poKunci(x.delivery));
+            const data = pilihan === 'semua' ? semua : semua.filter(x => pilihan === 'sudah' ? sudahProses(x) : !sudahProses(x));
+            if (!data.length) { alert('Tidak ada data untuk diexport.'); return; }
+
+            const tombol = document.getElementById('poExportBtn');
+            const labelAwal = tombol ? tombol.innerHTML : '';
+            _poSedangExport = true;
+            if (tombol) { tombol.disabled = true; tombol.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyiapkan...'; }
+            try {
+                let status = null;
+                try { status = await poAmbilStatusSemua(data); } catch (e) { console.warn('Export Input PO: status gagal dibaca', e); }
+                const waktu = t => t ? new Date(Number(t)).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) : '';
+                const baris = (arr) => arr.map((x, i) => {
+                    const st = status ? poRingkasStatus(status.get(poKunci(x.delivery))) : { status: '-', tahap: '-' };
+                    const r = {
+                        'No': i + 1, 'Jenis': x.jenis || '', 'Nomor Delivery': String(x.delivery || ''), 'Nomor Customer': String(x.customer_no || ''),
+                        'Nama Dealer': x.dealer || '', 'Nama Program': x.program || '', 'Status': st.status, 'Tahap': st.tahap
+                    };
+                    if (pakaiProses) {
+                        const d = dpPeta().get(poKunci(x.delivery));
+                        r['Proses Gudang'] = d ? 'Sudah Proses' : 'Belum Proses';
+                        r['Catatan Gudang'] = (d && d.catatan) || '';
+                        r['Diproses Oleh'] = (d && d.oleh) || '';
+                        r['Waktu Proses'] = d ? waktu(d.at) : '';
+                    }
+                    r['Diinput Oleh'] = x.dibuat_oleh || '';
+                    r['Waktu Input'] = waktu(x.dibuat_at);
+                    return r;
+                });
+                const wb = XLSX.utils.book_new();
+                const tambah = (nama, arr) => {
+                    const rows = baris(arr);
+                    const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: 'Tidak ada data' }]);
+                    if (rows.length) ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: ['Nama Dealer', 'Nama Program', 'Catatan Gudang', 'Tahap'].includes(k) ? 30 : (k === 'No' ? 6 : 18) }));
+                    XLSX.utils.book_append_sheet(wb, ws, nama);
+                };
+                const NAMA = { semua: 'Semua', belum: 'Belum Proses', sudah: 'Sudah Proses' };
+                tambah(NAMA[pilihan], data);
+                if (pilihan === 'semua' && pakaiProses) {
+                    tambah(NAMA.belum, data.filter(x => !sudahProses(x)));
+                    tambah(NAMA.sudah, data.filter(sudahProses));
+                }
+                XLSX.writeFile(wb, `Input_PO_${NAMA[pilihan].replace(/ /g, '_')}_${getTanggalHariIniLocal()}.xlsx`);
+                if (!status) alert('File sudah dibuat, tetapi kolom Status tidak bisa dibaca dari DB Pesanan (diisi "-").');
+            } catch (e) {
+                console.error('Export Input PO', e);
+                alert('Gagal export: ' + e.message);
+            } finally {
+                _poSedangExport = false;
+                if (tombol) { tombol.disabled = false; tombol.innerHTML = labelAwal; }
+            }
+        }
 
         function bukaEditPO(id) {
             const x = (inputPO || []).find(r => String(r.id) === String(id));
