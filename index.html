@@ -1246,6 +1246,20 @@
                         </div>
                     </div>
 
+                    <div class="card shadow-sm border-0 mb-4 border-start border-success border-4">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <h6 class="mb-0 fw-bold"><i class="fas fa-file-excel text-success me-2"></i>Upload dari Excel</h6>
+                                <div class="small text-muted mt-1">Untuk input banyak sekaligus. Satu baris = satu Nomor Delivery. Data diperiksa dulu sebelum disimpan.</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="poUnduhTemplate()"><i class="fas fa-download me-1"></i> Unduh Template</button>
+                        </div>
+                        <div class="card-body">
+                            <input type="file" class="form-control" id="po_file" accept=".xlsx,.xls,.csv" onchange="poBacaExcel(this)">
+                            <div id="po_upload_hasil" class="mt-3"></div>
+                        </div>
+                    </div>
+
                     <div class="card shadow-sm border-0">
                         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <h6 class="mb-0 fw-bold"><i class="fas fa-list me-2 text-primary"></i>Daftar Input PO <span class="badge bg-primary ms-1" id="poTotalBadge">0</span></h6>
@@ -10190,6 +10204,170 @@ if (_sudahAda) {
             poPage = 1;
             renderInputPO();
             alert(`${baru.length} nomor delivery berhasil disimpan.` + (dobel.length ? `\n\nDilewati karena sudah ada (${dobel.length}): ` + dobel.slice(0, 15).join(', ') + (dobel.length > 15 ? ' ...' : '') : ''));
+        }
+
+        // ---- Upload Input PO dari Excel ----
+        // Alur: pilih file -> diperiksa & ditampilkan ringkasannya -> klik Simpan.
+        const PO_KOLOM_EXCEL = {
+            jenis: ['jenis', 'jenis po'],
+            delivery: ['nomor delivery', 'no delivery', 'delivery', 'no do', 'nomor do', 'delivery no', 'delivery number'],
+            custNo: ['nomor customer', 'no customer', 'customer no', 'kode customer', 'kode dealer', 'customer number'],
+            dealer: ['nama dealer', 'dealer', 'nama customer', 'customer name'],
+            program: ['nama program', 'program']
+        };
+        let poUploadSiap = [];
+        function poNormJudul(v) { return dbText(v).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+        function poNormJenis(v) {
+            const k = dbText(v).toUpperCase().replace(/[^A-Z]/g, '');
+            if (k === 'FREEGOD' || k === 'FG') return 'FREEGOD';
+            if (k === 'NONFREEGOD' || k === 'NONFG' || k === 'NFG') return 'NON FREEGOD';
+            return '';
+        }
+        // Cari sheet & baris judul: baris (10 teratas) yang punya kolom Nomor Delivery
+        function poCariTabelExcel(wb) {
+            for (const nama of wb.SheetNames) {
+                const aoa = XLSX.utils.sheet_to_json(wb.Sheets[nama], { header: 1, defval: '', raw: true, blankrows: true });
+                for (let i = 0; i < Math.min(10, aoa.length); i++) {
+                    const judul = (aoa[i] || []).map(poNormJudul), kolom = {};
+                    Object.keys(PO_KOLOM_EXCEL).forEach(f => { kolom[f] = judul.findIndex(j => PO_KOLOM_EXCEL[f].includes(j)); });
+                    if (kolom.delivery >= 0) {
+                        // nomor baris asli di Excel (sheet bisa tidak mulai dari baris 1)
+                        const awal = XLSX.utils.decode_range(wb.Sheets[nama]['!ref']).s.r;
+                        return { nama, kolom, baris: aoa.slice(i + 1), barisPertama: awal + i + 2 };
+                    }
+                }
+            }
+            return null;
+        }
+        function poPeriksaExcel(tabel) {
+            const { kolom, baris, barisPertama } = tabel;
+            const petaNo = new Map(), petaNama = new Map();
+            (databaseDealerListRaw || []).forEach(x => {
+                const f = getDealerMasterFields(x);
+                if (f.customerNo && !petaNo.has(dbKey(f.customerNo))) petaNo.set(dbKey(f.customerNo), f);
+                if (f.dealerName && !petaNama.has(dbKey(f.dealerName))) petaNama.set(dbKey(f.dealerName), f);
+            });
+            const sudahAda = poPeta(), diFile = new Set();
+            const siap = [], dobel = [], salah = [];
+            baris.forEach((r, i) => {
+                const ambil = f => kolom[f] >= 0 ? dbText((r || [])[kolom[f]]) : '';
+                const teksDelivery = ambil('delivery');
+                let dealer = ambil('dealer'), custNo = ambil('custNo');
+                const program = ambil('program'), teksJenis = ambil('jenis'), jenis = poNormJenis(teksJenis);
+                if (!teksDelivery && !dealer && !custNo && !program && !teksJenis) return;   // baris kosong
+                const no = barisPertama + i;
+                // dealer dilengkapi dari DB Dealer
+                if (!dealer && custNo) { const h = petaNo.get(dbKey(custNo)); if (h) dealer = h.dealerName; }
+                else if (dealer) {
+                    const h = petaNama.get(dbKey(dealer)) || petaNo.get(dbKey(dealer));
+                    if (h) { dealer = h.dealerName || dealer; if (!custNo) custNo = h.customerNo || ''; }
+                }
+                const daftar = poPecahDelivery(teksDelivery), masalah = [];
+                if (!daftar.length) masalah.push('Nomor Delivery kosong');
+                else if (daftar.some(d => !/\d/.test(d) || /^\d+(\.\d+)?E\+\d+$/.test(d))) masalah.push('Nomor Delivery tidak valid');
+                if (!jenis) masalah.push(teksJenis ? 'Jenis harus FREEGOD / NON FREEGOD' : 'Jenis kosong');
+                if (!dealer) masalah.push(custNo ? 'Nomor Customer tidak ada di DB Dealer, isi Nama Dealer' : 'Nama Dealer kosong');
+                if (!program) masalah.push('Nama Program kosong');
+                if (masalah.length) { salah.push({ baris: no, delivery: teksDelivery, ket: masalah.join('; ') }); return; }
+                daftar.forEach(d => {
+                    const k = poKunci(d);
+                    if (sudahAda.has(k)) { dobel.push({ baris: no, delivery: d, ket: 'Sudah ada di daftar Input PO' }); return; }
+                    if (diFile.has(k)) { dobel.push({ baris: no, delivery: d, ket: 'Dobel di dalam file' }); return; }
+                    diFile.add(k);
+                    siap.push({ jenis, delivery: d, dealer, customer_no: custNo, program });
+                });
+            });
+            return { siap, dobel, salah };
+        }
+        function poBacaExcel(input) {
+            const file = input.files && input.files[0];
+            const box = document.getElementById('po_upload_hasil');
+            poUploadSiap = [];
+            if (!box) return;
+            box.innerHTML = '';
+            if (!file) return;
+            if (!poBoleh()) { alert('Menu ini hanya untuk Admin, Warehouse, dan Sparepart.'); input.value = ''; return; }
+            const gagal = pesan => { box.innerHTML = `<div class="alert alert-danger mb-0 small">${dbSafe(pesan)}</div>`; };
+            box.innerHTML = '<div class="small text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Membaca file...</div>';
+            const reader = new FileReader();
+            reader.onerror = () => gagal('File tidak bisa dibaca.');
+            reader.onload = e => {
+                try {
+                    const tabel = poCariTabelExcel(XLSX.read(e.target.result, { type: 'array' }));
+                    if (!tabel) { gagal('Judul kolom "Nomor Delivery" tidak ditemukan. Gunakan format dari tombol Unduh Template.'); return; }
+                    const kurang = [['jenis', 'Jenis'], ['program', 'Nama Program']].filter(f => tabel.kolom[f[0]] < 0).map(f => f[1]);
+                    if (tabel.kolom.dealer < 0 && tabel.kolom.custNo < 0) kurang.push('Nama Dealer');
+                    if (kurang.length) { gagal('Kolom belum ada di file: ' + kurang.join(', ') + '. Gunakan format dari tombol Unduh Template.'); return; }
+                    const hasil = poPeriksaExcel(tabel);
+                    poUploadSiap = hasil.siap;
+                    poTampilkanHasilUpload(hasil);
+                } catch (err) { console.error('Upload Input PO', err); gagal('Gagal membaca Excel: ' + err.message); }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+        function poTampilkanHasilUpload(h) {
+            const box = document.getElementById('po_upload_hasil');
+            if (!box) return;
+            const tabel = (kepala, isi) => `<div class="table-responsive border rounded mb-3" style="max-height:260px;overflow:auto;"><table class="table table-sm table-striped align-middle mb-0 small"><thead class="table-light"><tr>${kepala.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${isi}</tbody></table></div>`;
+            const catatan = h.salah.concat(h.dobel).sort((a, b) => a.baris - b.baris);
+            let html = `<div class="d-flex gap-2 flex-wrap mb-3">
+                <span class="badge bg-success fs-6">Siap disimpan: ${h.siap.length}</span>
+                <span class="badge bg-secondary fs-6">Dilewati (sudah ada/dobel): ${h.dobel.length}</span>
+                <span class="badge bg-danger fs-6">Baris bermasalah: ${h.salah.length}</span></div>`;
+            if (catatan.length) {
+                html += '<div class="fw-bold small mb-1">Tidak akan disimpan</div>' + tabel(['Baris Excel', 'Nomor Delivery', 'Keterangan'],
+                    catatan.slice(0, 200).map(x => `<tr><td>${x.baris}</td><td>${dbSafe(x.delivery || '-')}</td><td>${dbSafe(x.ket)}</td></tr>`).join(''));
+                if (catatan.length > 200) html += `<div class="small text-muted mb-3">Ditampilkan 200 dari ${catatan.length}.</div>`;
+            }
+            if (h.siap.length) {
+                html += '<div class="fw-bold small mb-1">Akan disimpan</div>' + tabel(['Jenis', 'Nomor Delivery', 'Nomor Customer', 'Nama Dealer', 'Nama Program'],
+                    h.siap.slice(0, 50).map(x => `<tr><td>${dbSafe(x.jenis)}</td><td class="fw-bold">${dbSafe(x.delivery)}</td><td>${dbSafe(x.customer_no || '-')}</td><td>${dbSafe(x.dealer)}</td><td>${dbSafe(x.program)}</td></tr>`).join(''));
+                if (h.siap.length > 50) html += `<div class="small text-muted mb-3">Pratinjau 50 dari ${h.siap.length} data.</div>`;
+            }
+            html += `<div class="d-flex gap-2">${h.siap.length ? `<button type="button" class="btn btn-success fw-bold" onclick="poSimpanUpload()"><i class="fas fa-save me-1"></i> Simpan ${h.siap.length} Data</button>` : ''}
+                <button type="button" class="btn btn-outline-secondary" onclick="poBatalUpload()">Batal</button></div>`;
+            box.innerHTML = html;
+        }
+        function poBatalUpload() {
+            poUploadSiap = [];
+            const f = document.getElementById('po_file'); if (f) f.value = '';
+            const box = document.getElementById('po_upload_hasil'); if (box) box.innerHTML = '';
+        }
+        function poSimpanUpload() {
+            if (!poBoleh()) { alert('Menu ini hanya untuk Admin, Warehouse, dan Sparepart.'); return; }
+            const ada = poPeta(), sekarang = Date.now();
+            // dicek ulang: bisa saja sudah diinput orang lain sejak file dibaca
+            const baru = poUploadSiap.filter(x => !ada.has(poKunci(x.delivery))).map((x, i) => Object.assign({
+                id: sekarang.toString(36) + '_x' + i + '_' + Math.random().toString(36).slice(2, 6)
+            }, x, { dibuat_oleh: currentUsername || currentRole, dibuat_at: sekarang + i, diubah_at: null }));
+            const lewat = poUploadSiap.length - baru.length;
+            if (baru.length) {
+                inputPO = baru.slice().reverse().concat(inputPO || []);
+                poSimpanKeStorage();
+                poPage = 1;
+            }
+            poBatalUpload();
+            renderInputPO();
+            alert(`${baru.length} nomor delivery berhasil disimpan dari Excel.` + (lewat ? `\n${lewat} dilewati karena sudah ada.` : ''));
+        }
+        function poUnduhTemplate() {
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet([['Jenis', 'Nomor Delivery', 'Nomor Customer', 'Nama Dealer', 'Nama Program']]);
+            ws['!cols'] = [16, 20, 18, 36, 32].map(w => ({ wch: w }));
+            XLSX.utils.book_append_sheet(wb, ws, 'Input PO');
+            const petunjuk = XLSX.utils.aoa_to_sheet([
+                ['Kolom', 'Wajib?', 'Cara isi', 'Contoh'],
+                ['Jenis', 'Ya', 'FREEGOD atau NON FREEGOD', 'NON FREEGOD'],
+                ['Nomor Delivery', 'Ya', 'Satu nomor per baris', '8000000001'],
+                ['Nomor Customer', 'Boleh kosong', 'Bila ada di DB Dealer, Nama Dealer terisi otomatis', '100001'],
+                ['Nama Dealer', 'Ya, kecuali Nomor Customer ada di DB Dealer', 'Nama dealer', 'CONTOH MOTOR'],
+                ['Nama Program', 'Ya', 'Isi di setiap baris', 'PROGRAM CONTOH'],
+                [],
+                ['Isi data di sheet "Input PO". Sheet petunjuk ini tidak ikut diunggah.']
+            ]);
+            petunjuk['!cols'] = [18, 44, 52, 18].map(w => ({ wch: w }));
+            XLSX.utils.book_append_sheet(wb, petunjuk, 'Petunjuk');
+            XLSX.writeFile(wb, 'Template_Input_PO.xlsx');
         }
 
         function poDataTersaring() {
