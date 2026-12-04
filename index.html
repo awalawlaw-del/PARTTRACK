@@ -283,6 +283,19 @@
     .est-mobil.em-total { background:var(--em-total); }
 
     /* === STATUS PESANAN - PROFESSIONAL UI (SCOPED) === */
+        .sp-tabs { display:flex; gap:10px; overflow-x:auto; padding:4px 2px 12px; margin-bottom:8px; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
+        .sp-tab { --bg:#f1f5f9; --fg:#475569; --garis:#cbd5e1; flex:1 0 auto; min-width:118px; background:var(--bg); border:1.5px solid transparent; border-radius:16px; padding:12px 14px 10px; color:var(--fg); font-size:.8rem; font-weight:700; white-space:nowrap; display:flex; flex-direction:column; align-items:center; gap:7px; transition:transform .15s, box-shadow .15s, border-color .15s; }
+        .sp-tab i { width:38px; height:38px; display:flex; align-items:center; justify-content:center; border-radius:50%; background:#fff; font-size:1.05rem; box-shadow:0 2px 6px rgba(15,23,42,.06); }
+        .sp-tab:hover { transform:translateY(-2px); box-shadow:0 6px 14px rgba(15,23,42,.08); }
+        .sp-tab.active { border-color:var(--garis); box-shadow:0 6px 16px rgba(15,23,42,.10); }
+        .sp-tab[data-sp-tab="semua"] { --bg:#eef2ff; --fg:#4f5bb5; --garis:#a5b4fc; }
+        .sp-tab[data-sp-tab="Proses Pengemasan"] { --bg:#fff7e6; --fg:#a66a17; --garis:#fcd38a; }
+        .sp-tab[data-sp-tab="Billing"] { --bg:#f5f0ff; --fg:#7557b0; --garis:#cdb8f5; }
+        .sp-tab[data-sp-tab="Menunggu Pengantaran"] { --bg:#fdeff4; --fg:#a8507a; --garis:#f5b8d1; }
+        .sp-tab[data-sp-tab="Dalam Pengantaran"] { --bg:#eaf6fd; --fg:#2a7499; --garis:#a5d8f3; }
+        .sp-tab[data-sp-tab="Terantar"] { --bg:#ebf8f0; --fg:#2f7d55; --garis:#a9dfbf; }
+        .sp-tab .sp-jml { display:inline-block; min-width:22px; margin-left:5px; padding:0 7px; border-radius:10px; background:#fff; color:var(--fg); font-size:.7rem; line-height:18px; }
+        .sp-tab .sp-jml:empty { display:none; }
         #menu-status-pesanan .card {
             overflow: hidden;
             border-radius: 16px !important;
@@ -1353,6 +1366,14 @@
                             </div>
                         </div>
                         <div class="card-body">
+                            <div class="sp-tabs" id="spTabs">
+                                <button type="button" class="sp-tab active" data-sp-tab="semua" onclick="spPilihTab(this.dataset.spTab)"><i class="fas fa-list"></i><span>Semua<span class="sp-jml"></span></span></button>
+                                <button type="button" class="sp-tab" data-sp-tab="Proses Pengemasan" onclick="spPilihTab(this.dataset.spTab)"><i class="fas fa-box-open"></i><span>Pengemasan<span class="sp-jml"></span></span></button>
+                                <button type="button" class="sp-tab" data-sp-tab="Billing" onclick="spPilihTab(this.dataset.spTab)"><i class="fas fa-file-invoice"></i><span>Billing<span class="sp-jml"></span></span></button>
+                                <button type="button" class="sp-tab" data-sp-tab="Menunggu Pengantaran" onclick="spPilihTab(this.dataset.spTab)"><i class="fas fa-clock"></i><span>Menunggu Antar<span class="sp-jml"></span></span></button>
+                                <button type="button" class="sp-tab" data-sp-tab="Dalam Pengantaran" onclick="spPilihTab(this.dataset.spTab)"><i class="fas fa-truck-moving"></i><span>Sedang Diantar<span class="sp-jml"></span></span></button>
+                                <button type="button" class="sp-tab" data-sp-tab="Terantar" onclick="spPilihTab(this.dataset.spTab)"><i class="fas fa-circle-check"></i><span>Terantar<span class="sp-jml"></span></span></button>
+                            </div>
                             <div class="row mb-3">
                                 <div class="col-md-4">
                                     <div class="input-group input-group-sm">
@@ -2216,6 +2237,16 @@
                 </div>
                 <div class="modal-body p-4">
                     <div class="small text-muted mb-3"><i class="fas fa-pen me-1"></i>Klik nomor Shipment / SJ untuk mengedit tanggal kirim, driver, dll dan mengisi keterangan kenapa belum kembali.</div>
+                    <div class="row g-2 align-items-center mb-3">
+                        <div class="col-md-5">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light"><i class="fas fa-search"></i></span>
+                                <input type="search" class="form-control" id="cariDriverBK" list="listCariDriverBK" placeholder="Ketik nama driver / helper..." autocomplete="off" oninput="bukaModalBelumKembali()">
+                                <datalist id="listCariDriverBK"></datalist>
+                            </div>
+                        </div>
+                        <div class="col-md-7 text-md-end small text-muted"><span id="jumlahCariDriverBK"></span> &bull; Urut tanggal kirim terbaru</div>
+                    </div>
                     <div class="table-responsive">
                         <table class="table table-bordered table-striped align-middle text-center">
                             <thead class="table-dark">
@@ -2253,6 +2284,16 @@
                 </div>
                 <div class="modal-body p-4">
                     <div class="small text-muted mb-3"><i class="fas fa-info-circle me-1"></i>Surat Jalan / SP yang belum diunggah bukti foto tanda terima (POD) oleh driver. Otomatis hilang dari daftar ini setelah foto di-upload. SP Rangka dan driver tidak tetap (ABDI, JNE, dll) tidak dihitung karena tidak memerlukan foto. Klik nomor Shipment / SJ untuk mengedit data dan mengisi keterangan.</div>
+                    <div class="row g-2 align-items-center mb-3">
+                        <div class="col-md-5">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light"><i class="fas fa-search"></i></span>
+                                <input type="search" class="form-control" id="cariDriverDP" list="listCariDriverDP" placeholder="Ketik nama driver / helper..." autocomplete="off" oninput="bukaModalDalamPengantaran()">
+                                <datalist id="listCariDriverDP"></datalist>
+                            </div>
+                        </div>
+                        <div class="col-md-7 text-md-end small text-muted"><span id="jumlahCariDriverDP"></span> &bull; Urut tanggal kirim terbaru</div>
+                    </div>
                     <div class="table-responsive">
                         <table class="table table-bordered table-striped align-middle text-center">
                             <thead class="table-dark">
@@ -5491,14 +5532,39 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             });
         })();
 
+        // Daftar surat jalan: tanggal kirim terbaru di atas + saring berdasarkan nama driver / helper (kolom Driver).
+        function sjUrutTerbaru(list) {
+            const tgl = x => cleanDateOnly(x.tgl_kirim || x.tgl_kirim_raw);
+            return list.slice().sort((a, b) => {
+                const x = tgl(a), y = tgl(b);
+                if (x !== y) return x < y ? 1 : -1;
+                return (Number(b.dibuat_at) || 0) - (Number(a.dibuat_at) || 0);
+            });
+        }
+        function sjSaringDriver(list, kode) {
+            const el = document.getElementById('cariDriver' + kode);
+            const kata = el ? el.value.toLowerCase().split(/[\s\/,&+]+/).filter(Boolean) : [];
+            return sjUrutTerbaru(list.filter(i => { const d = String(i.driver || '').toLowerCase(); return kata.every(k => d.includes(k)); }));
+        }
+        function sjSiapkanCari(semua, tampil, kode) {
+            const dl = document.getElementById('listCariDriver' + kode);
+            if (dl) dl.innerHTML = [...new Set(semua.map(i => String(i.driver || '').trim()).filter(Boolean))].sort().map(n => `<option value="${dbSafe(n)}"></option>`).join('');
+            const j = document.getElementById('jumlahCariDriver' + kode);
+            if (j) j.textContent = `Menampilkan ${tampil.length} dari ${semua.length} surat jalan`;
+        }
+
         function bukaModalDalamPengantaran() {
             let tbody = document.getElementById('tabelModalDalamPengantaran');
             if (!tbody) return;
             tbody.innerHTML = "";
 
-            let dataDP = dataKeluarFilter().filter(isDalamPengantaran);
+            const semuaDP = dataKeluarFilter().filter(isDalamPengantaran);
+            let dataDP = sjSaringDriver(semuaDP, 'DP');
+            sjSiapkanCari(semuaDP, dataDP, 'DP');
 
-            if (dataDP.length === 0) {
+            if (semuaDP.length && !dataDP.length) {
+                tbody.innerHTML = `<tr><td colspan="10" class="text-muted py-4">Tidak ada surat jalan untuk nama driver / helper tersebut.</td></tr>`;
+            } else if (dataDP.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="10" class="text-muted py-4">Tidak ada Surat Jalan dalam pengantaran. Semua bukti foto sudah di-upload driver.</td></tr>`;
             } else {
                 dataDP.forEach((item, idx) => {
@@ -5537,9 +5603,13 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             if (!tbody) return;
             tbody.innerHTML = "";
 
-            let lumKembaliData = dataKeluarFilter().filter(i => !isDokOK(i));
+            const semuaBK = dataKeluarFilter().filter(i => !isDokOK(i));
+            let lumKembaliData = sjSaringDriver(semuaBK, 'BK');
+            sjSiapkanCari(semuaBK, lumKembaliData, 'BK');
 
-            if (lumKembaliData.length === 0) {
+            if (semuaBK.length && !lumKembaliData.length) {
+                tbody.innerHTML = `<tr><td colspan="9" class="text-muted py-4">Tidak ada surat jalan untuk nama driver / helper tersebut.</td></tr>`;
+            } else if (lumKembaliData.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="9" class="text-muted py-4">Semua Surat Jalan telah dikembalikan (Status: OK).</td></tr>`;
             } else {
                 lumKembaliData.forEach((item, idx) => {
@@ -5587,11 +5657,11 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
         }
 
         function eksporBelumKembali() {
-            eksporDaftarSJ(dataKeluarFilter().filter(i => !isDokOK(i)), "Belum Kembali", "Surat_Jalan_Belum_Kembali", "BELUM KEMBALI");
+            eksporDaftarSJ(sjSaringDriver(dataKeluarFilter().filter(i => !isDokOK(i)), 'BK'), "Belum Kembali", "Surat_Jalan_Belum_Kembali", "BELUM KEMBALI");
         }
 
         function eksporDalamPengantaran() {
-            eksporDaftarSJ(dataKeluarFilter().filter(isDalamPengantaran), "Dalam Pengantaran", "Surat_Jalan_Dalam_Pengantaran", "DALAM PENGANTARAN");
+            eksporDaftarSJ(sjSaringDriver(dataKeluarFilter().filter(isDalamPengantaran), 'DP'), "Dalam Pengantaran", "Surat_Jalan_Dalam_Pengantaran", "DALAM PENGANTARAN");
         }
 
 
@@ -5901,7 +5971,7 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
                 ((kosongNo || kosongNama) ? " | masih kosong: No " + fmt(kosongNo) + ", Nama " + fmt(kosongNama) + " baris" : "") +
                 ((!kolom.custNo || !kolom.custName || !kolom.order || !kolom.delivery || !kolom.material) ? " | Sheet dibaca: \"" + (window.__spSheetName || "?") + "\" | Judul kolom di file: " + kolom.keys.slice(0, 40).join(", ") : "");
             setUploadStatus(type, `${fmt(total)} data baru • ${fmt(diganti)} data lama diganti • ${fmt(skipped)} dilewati • ${info}`, true);
-            await muatDataStatusPesanan();
+            spResetIndeks(); await muatDataStatusPesanan();
             try { updateDatabaseStatusUI(); } catch (e) {}
             alert(
                 `DB ${type} berhasil diproses!\n\n` +
@@ -6570,6 +6640,7 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
                     const k = dbText(key);
                     const a = await sb.from('status_pesanan').delete().eq('shipment_no', k);
                     const b = await sb.from('status_pesanan').delete().eq('billing_no', k);
+                    spResetIndeks();
                     if (a.error || b.error) { alert("Gagal menghapus: " + ((a.error || b.error).message)); return; }
                     await muatDataStatusPesanan();
                     updateDatabaseStatusUI();
@@ -6710,6 +6781,7 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             }
             const { error: errSP } = await sb.from('status_pesanan').delete().gt('id', 0);
             if (errSP && !/status_pesanan|schema cache|does not exist/i.test(errSP.message || '')) { alert('Gagal menghapus Status Pesanan di server: ' + errSP.message); return; }
+            spResetIndeks();
             const { error: errReset } = await sb.from('app_store').delete().in('key', SHARED_KEYS.filter(k => k !== 'gudang_input_po' && k !== 'gudang_delivery_proses' && k !== 'gudang_sp_diblokir'));
             if (errReset) { alert('Gagal menghapus data di server: ' + errReset.message); return; }
             keys.forEach(k => localStorage.removeItem(k));
@@ -7778,7 +7850,7 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
                 }
             } catch (err) {
                 alert(`Penghapusan berhenti di tengah jalan (${terhapus.toLocaleString('id-ID')} baris sudah terhapus): ` + ((err && err.message) || err));
-                currentPageStatusPesanan = 1; await muatDataStatusPesanan(); return;
+                currentPageStatusPesanan = 1; spResetIndeks(); await muatDataStatusPesanan(); return;
             }
             const sudah = spSetDiblokir(), tgl = new Date().toISOString().slice(0, 10);
             const baru = (spDiblokir || []).slice();
@@ -7786,7 +7858,7 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
             spDiblokir = baru;
             localStorage.setItem('gudang_sp_diblokir', JSON.stringify(spDiblokir));
             currentPageStatusPesanan = 1;
-            await muatDataStatusPesanan();
+            spResetIndeks(); await muatDataStatusPesanan();
             try { updateDatabaseStatusUI(); } catch (e) {}
             alert(`${terhapus.toLocaleString('id-ID')} baris dihapus. ${daftar.length} Nomor PO diblokir untuk upload berikutnya.`);
         }
@@ -7844,11 +7916,11 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
             } catch (err) {
                 alert(`Penghapusan berhenti di tengah jalan (${terhapus.toLocaleString("id-ID")} baris sudah terhapus): ` + ((err && err.message) || err));
                 currentPageStatusPesanan = 1;
-                await muatDataStatusPesanan();
+                spResetIndeks(); await muatDataStatusPesanan();
                 return;
             }
             currentPageStatusPesanan = 1;
-            await muatDataStatusPesanan();
+            spResetIndeks(); await muatDataStatusPesanan();
             try { updateDatabaseStatusUI(); } catch (e) {}
             alert(`${terhapus.toLocaleString("id-ID")} baris Status Pesanan berhasil dihapus semua.`);
         }
@@ -7901,11 +7973,11 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
             } catch (err) {
                 alert(`Penghapusan berhenti di tengah jalan (${terhapus.toLocaleString("id-ID")} baris sudah terhapus): ` + ((err && err.message) || err));
                 currentPageStatusPesanan = 1;
-                await muatDataStatusPesanan();
+                spResetIndeks(); await muatDataStatusPesanan();
                 return;
             }
             currentPageStatusPesanan = 1;
-            await muatDataStatusPesanan();
+            spResetIndeks(); await muatDataStatusPesanan();
             try { updateDatabaseStatusUI(); } catch (e) {}
             alert(`${terhapus.toLocaleString("id-ID")} baris Status Pesanan berhasil dihapus.`);
         }
@@ -7987,6 +8059,85 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
             });
         }
 
+        // ---- TAB STATUS ala marketplace ----
+        // Status tetap dihitung oleh getStatusPesananText (logika tidak diubah). Karena status tidak disimpan di server,
+        // saat tab dipilih diambil dulu kolom ringkas semua baris, lalu hanya baris halaman aktif yang diunduh lengkap.
+        let spTab = 'semua';
+        let _spIdx = null;   // { key, waktu, rows }
+        const SP_IDX_UMUR = 5 * 60000;
+        const SP_IDX_KOLOM = 'id,creation_date,shipment_no,billing_no,nomor_delivery,nomor_customer,nama_customer';
+
+        function spKunciIdx(term, fTgl) {
+            const p = window.__SB_PROFILE || {};
+            return JSON.stringify([currentRole, p.id || '', term || '', fTgl && fTgl.vals ? fTgl.vals : null]);
+        }
+        function spResetIndeks() { _spIdx = null; _spSalesCache = { key: '', waktu: 0, rows: [] }; }
+
+        function spPilihTab(tab) {
+            spTab = tab;
+            currentPageStatusPesanan = 1;
+            document.querySelectorAll('#spTabs .sp-tab').forEach(b => b.classList.toggle('active', b.dataset.spTab === tab));
+            const tbody = document.getElementById('tabelStatusPesanan');
+            if (tbody) tbody.innerHTML = '';
+            muatDataStatusPesanan();
+        }
+
+        function spTampilkanJumlah(key) {
+            const ada = _spIdx && _spIdx.key === key;
+            const n = {};
+            if (ada) _spIdx.rows.forEach(r => { const t = getStatusPesananText(r); n[t] = (n[t] || 0) + 1; });
+            document.querySelectorAll('#spTabs .sp-tab').forEach(b => {
+                const k = b.dataset.spTab;
+                b.querySelector('.sp-jml').textContent = ada ? (k === 'semua' ? _spIdx.rows.length : (n[k] || 0)).toLocaleString('id-ID') : '';
+            });
+        }
+
+        async function spAmbilIndeks(term, fTgl, seq) {
+            const key = spKunciIdx(term, fTgl);
+            if (_spIdx && _spIdx.key === key && Date.now() - _spIdx.waktu < SP_IDX_UMUR) return { rows: _spIdx.rows };
+            if (currentRole === 'salespart') {
+                const h = await spAmbilSemuaSales(term, fTgl);
+                if (!h.error) _spIdx = { key, waktu: Date.now(), rows: h.rows };
+                return h;
+            }
+            const rows = [];
+            const tbody = document.getElementById('tabelStatusPesanan');
+            let terakhir = 0;
+            while (true) {
+                let q = sb.from('status_pesanan').select(SP_IDX_KOLOM).gt('id', terakhir);
+                if (term) q = spTerapkanCari(q, term);
+                if (fTgl && fTgl.vals) q = q.in('creation_date', fTgl.vals);
+                let r = await q.order('id', { ascending: true }).limit(1000);
+                if (r.error && /timeout|canceling statement/i.test(r.error.message || '')) {
+                    await new Promise(ok => setTimeout(ok, 1200));
+                    r = await q;
+                }
+                if (seq !== _spServer.seq) return { rows: [] };
+                if (r.error) return { rows: [], error: r.error };
+                const data = r.data || [];
+                data.forEach(x => rows.push(x));
+                if (data.length < 1000) break;
+                terakhir = data[data.length - 1].id;
+                if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="empty-state"><i class="fas fa-spinner fa-spin d-block"></i>Menghitung status... ${rows.length.toLocaleString('id-ID')} baris</td></tr>`;
+            }
+            _spIdx = { key, waktu: Date.now(), rows };
+            return { rows };
+        }
+
+        async function spAmbilPerTab(term, fTgl, from, seq) {
+            const h = await spAmbilIndeks(term, fTgl, seq);
+            if (h.error) return { error: h.error };
+            const cocok = spUrutTerbaru(h.rows.filter(r => getStatusPesananText(r) === spTab));
+            const hal = cocok.slice(from, from + rowsPerPage);
+            let data = hal;
+            if (hal.length && currentRole !== 'salespart') {
+                const r = await sb.from('status_pesanan').select('*').in('id', hal.map(x => x.id));
+                if (r.error) return { error: r.error };
+                data = r.data || [];
+            }
+            return { data, count: cocok.length, pesan: h.pesan || (cocok.length ? '' : 'Tidak ada pesanan dengan status ini.') };
+        }
+
         async function muatDataStatusPesanan() {
             const tbody = document.getElementById('tabelStatusPesanan');
             if (!tbody || typeof sb === 'undefined' || !sb) return;
@@ -8009,9 +8160,13 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
                 return;
             }
             if (fTgl.vals) q = q.in('creation_date', fTgl.vals);
+            const kunciIdx = spKunciIdx(term, fTgl);
+            spTampilkanJumlah(kunciIdx);
             let res;
             try {
-                if (currentRole === 'salespart') {
+                if (spTab !== 'semua') {
+                    res = await spAmbilPerTab(term, fTgl, from, seq);
+                } else if (currentRole === 'salespart') {
                     const h = await spAmbilSemuaSales(term, fTgl);
                     res = h.error ? { error: h.error } : { data: h.rows.slice(from, from + rowsPerPage), count: h.rows.length, pesan: h.pesan };
                     if (!h.error) res.data = spUrutTerbaru(h.rows).slice(from, from + rowsPerPage);
@@ -8047,7 +8202,8 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
             // total belum diketahui -> perkiraan sementara agar tombol Next tetap muncul bila halaman penuh
             const total = totalDiketahui ? res.count : (from + data.length + (data.length >= rowsPerPage ? rowsPerPage : 0));
             _spServer.total = total;
-            if (totalDiketahui && !term && !fTgl.vals && currentRole !== 'salespart') {
+            spTampilkanJumlah(kunciIdx);
+            if (spTab === 'semua' && totalDiketahui && !term && !fTgl.vals && currentRole !== 'salespart') {
                 _spServer.totalAll = total;
                 try { updateDatabaseStatusUI(); } catch (e) {}
             }
@@ -11380,6 +11536,56 @@ if (_sudahAda) {
             }
             window.addEventListener('load', function () { cek(); setInterval(cek, 90000); });
             document.addEventListener('visibilitychange', function () { if (!document.hidden) cek(); });
+        })();
+    </script>
+    <script>
+        // ============================================================
+        // PENGUMUMAN: UNDUH APLIKASI TERBARU (muncul sekali per versi pengumuman di tiap perangkat)
+        // Untuk mengumumkan lagi: ganti VERSI. Bila punya file APK / link unduhan: isi LINK_UNDUH.
+        // ============================================================
+        (function () {
+            var VERSI = '2026-12-04-tab';
+            var LINK_UNDUH = '';
+            var KUNCI = 'movaz_pengumuman_app';
+            var promptPasang = null;
+            window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptPasang = e; });
+            function sudahDibaca() { try { return localStorage.getItem(KUNCI) === VERSI; } catch (e) { return false; } }
+            function tandai() { try { localStorage.setItem(KUNCI, VERSI); } catch (e) {} }
+            function tampil() {
+                if (sudahDibaca() || document.getElementById('pengumumanApp')) return;
+                var d = document.createElement('div');
+                d.id = 'pengumumanApp';
+                d.style.cssText = 'position:fixed;inset:0;z-index:21000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+                d.innerHTML = '<div role="dialog" aria-modal="true" style="background:#fff;border-radius:20px;max-width:380px;width:100%;max-height:92vh;overflow:auto;padding:24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25);">' +
+                    '<img src="icon-192.png?v=3" alt="" width="64" height="64" style="border-radius:16px;margin-bottom:12px;" onerror="this.remove()">' +
+                    '<div style="font-weight:800;font-size:1.15rem;color:#1e293b;">&#128226; Pengumuman Pembaruan Aplikasi</div>' +
+                    '<p style="color:#64748b;font-size:.9rem;margin:8px 0 14px;">Yth. Bapak/Ibu Pengguna,<br>Aplikasi MOVA-Z versi terbaru telah tersedia dengan pembaruan sebagai berikut:</p>' +
+                    '<div style="text-align:left;background:#f5f7ff;border:1px solid #e0e7ff;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:.84rem;color:#475569;">' +
+                    '<b style="color:#3f4a9e;">Penambahan Tab pada Menu Status Pesanan</b><br>Status pesanan kini dapat dilihat melalui tab: Semua, Pengemasan, Billing, Menunggu Antar, Sedang Diantar, dan Terantar.</div>' +
+                    '<p style="color:#64748b;font-size:.85rem;margin:0 0 16px;">Dimohon untuk mengunduh aplikasi versi terbaru agar fitur tersebut dapat digunakan. Terima kasih atas perhatian Bapak/Ibu.</p>' +
+                    '<div id="petunjukApp" style="display:none;text-align:left;background:#eef6ff;border-radius:12px;padding:12px 14px;font-size:.83rem;color:#334155;margin-bottom:14px;">' +
+                    '<b>Android (Chrome):</b> Silakan tekan menu &#8942;, kemudian pilih <b>Instal aplikasi</b> atau <b>Tambahkan ke layar utama</b>.<br><br>' +
+                    '<b>iPhone (Safari):</b> Silakan tekan tombol <b>Bagikan</b>, kemudian pilih <b>Tambah ke Layar Utama</b>.<br><br>' +
+                    'Apabila aplikasi telah terpasang, mohon tutup dan buka kembali aplikasi.</div>' +
+                    '<button type="button" id="btnUnduhApp" style="width:100%;background:#4f6fe0;color:#fff;border:0;border-radius:12px;padding:11px;font-weight:700;">Unduh Aplikasi Terbaru</button>' +
+                    '<button type="button" id="btnTutupApp" style="width:100%;background:none;color:#64748b;border:0;padding:10px;margin-top:4px;font-weight:600;">Nanti</button></div>';
+                document.body.appendChild(d);
+                var tutup = document.getElementById('btnTutupApp');
+                tutup.onclick = function () { tandai(); d.remove(); };
+                document.getElementById('btnUnduhApp').onclick = function () {
+                    if (LINK_UNDUH) { tandai(); window.open(LINK_UNDUH, '_blank', 'noopener'); d.remove(); return; }
+                    if (promptPasang) {
+                        var pr = promptPasang; promptPasang = null;
+                        pr.prompt();
+                        pr.userChoice.then(function (h) { if (h && h.outcome === 'accepted') { tandai(); d.remove(); } });
+                        return;
+                    }
+                    document.getElementById('petunjukApp').style.display = 'block';
+                    this.style.display = 'none';
+                    tutup.textContent = 'Saya Mengerti';
+                };
+            }
+            window.addEventListener('load', function () { setTimeout(tampil, 1200); });
         })();
     </script>
 </body>
