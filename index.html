@@ -1688,6 +1688,8 @@
                                 <span class="small text-muted">-</span>
                                 <input type="date" id="shipmentEnd" class="form-control form-control-sm" style="width: 130px;" onchange="muatDBShipment()">
                                 <button class="btn btn-sm btn-outline-danger" onclick="hapusFilterTanggal('shipmentStart', 'shipmentEnd'); muatDBShipment();"><i class="fas fa-times me-1"></i>Hapus Tgl</button>
+                                <button class="btn btn-danger btn-sm fw-bold text-nowrap" onclick="hapusPerNomorSJ()"><i class="fas fa-ban me-1"></i> Hapus per No. SJ</button>
+                                <button class="btn btn-outline-secondary btn-sm fw-bold text-nowrap" onclick="bukaBlokirSJ()"><i class="fas fa-unlock me-1"></i> Buka Blokir</button>
                                 <button class="btn btn-danger btn-sm fw-bold text-nowrap" onclick="hapusShipmentBerdasarkanTanggal()"><i class="fas fa-trash me-1"></i> Hapus Rentang Tgl</button>
                                 <button class="btn btn-success btn-sm fw-bold shadow-sm text-nowrap" onclick="eksporDBShipment()"><i class="fas fa-file-excel me-1"></i> Ekspor</button>
                             </div>
@@ -3105,7 +3107,7 @@ window.demoBoot = async function () {
         'gudang_db_giso', 'gudang_db_faktur_raw', 'gudang_db_sp',
         'gudang_shipment_terinput', 'gudang_transaksi', 'gudang_pengembalian_sj',
         'gudang_total_sj', 'gudang_total_do', 'gudang_belum_kembali', 'gudang_outstanding_harian',
-        'gudang_input_po', 'gudang_delivery_proses', 'gudang_sp_diblokir'
+        'gudang_input_po', 'gudang_delivery_proses', 'gudang_sp_diblokir', 'gudang_sj_diblokir'
     ];
     // Key yang boleh ditulis role driver (harus sama dengan policy di supabase_setup.sql)
     const DRIVER_KEYS = [
@@ -3870,7 +3872,8 @@ window.demoBoot = async function () {
         gudang_outstanding_harian: v => { outstandingHarian = v || {}; },
         gudang_input_po: v => { inputPO = Array.isArray(v) ? v : []; },
         gudang_delivery_proses: v => { deliveryProses = Array.isArray(v) ? v : []; },
-        gudang_sp_diblokir: v => { spDiblokir = Array.isArray(v) ? v : []; }
+        gudang_sp_diblokir: v => { spDiblokir = Array.isArray(v) ? v : []; },
+        gudang_sj_diblokir: v => { sjDiblokir = Array.isArray(v) ? v : []; }
     };
     const antrianRefresh = new Set();
     let refreshTimer = null;
@@ -4058,6 +4061,7 @@ window.demoBoot = async function () {
         let currentPageDBGISO = 1;
         let currentPageStatusPesanan = 1;
         let inputPO = JSON.parse(localStorage.getItem('gudang_input_po')) || [];
+        let sjDiblokir = JSON.parse(localStorage.getItem('gudang_sj_diblokir') || 'null') || [];   // No. SJ yang dihapus -> upload DB Surat Jalan ditolak
         let spDiblokir = JSON.parse(localStorage.getItem('gudang_sp_diblokir') || 'null') || [];   // Nomor PO yang sudah dihapus dari Status Pesanan -> upload berikutnya ditolak
         let deliveryProses = JSON.parse(localStorage.getItem('gudang_delivery_proses')) || [];
         let _spServer = { total: 0, totalAll: 0, seq: 0 };   // Status Pesanan dibaca dari tabel Supabase status_pesanan
@@ -6281,12 +6285,18 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             }
 
             if (type === "Shipment") {
+                const blokir = new Set((sjDiblokir || []).map(noKunciSJ));
                 rows.forEach((row, rowIndex) => {
                     const shipment = dbText(getRowValue(row, [
                         "shipment", "no shipment", "no sj", "surat jalan",
                         "no surat jalan", "shipment no", "nomor shipment"
                     ]));
                     if (!shipment || dbKey(shipment) === "-" || dbKey(shipment) === "NAN") {
+                        skipped++;
+                        return;
+                    }
+
+                    if (blokir.has(noKunciSJ(shipment))) {
                         skipped++;
                         return;
                     }
@@ -6333,6 +6343,12 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
                         inserted++;
                     }
                 });
+            }
+
+            if (type === "Shipment") {
+                const daftar = new Set(rows.map(r => dbText(getRowValue(r, ["shipment", "no shipment", "no sj", "surat jalan", "no surat jalan", "shipment no", "nomor shipment"])))
+                    .filter(no => no && (sjDiblokir || []).map(noKunciSJ).includes(noKunciSJ(no))));
+                if (daftar.size) infoUpload = `${daftar.size} surat jalan DITOLAK karena sudah dihapus: ${[...daftar].slice(0, 10).join(", ")}${daftar.size > 10 ? ", ..." : ""}`;
             }
 
             if (type === "Dealer") {
@@ -6620,7 +6636,48 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
         }
 
+        function hapusDanBlokirSJ(daftarNo) {
+            const target = new Set(daftarNo.map(noKunciSJ).filter(Boolean));
+            if (!target.size) return;
+            if (!confirm(`Hapus & blokir ${target.size} nomor surat jalan?\n\n${daftarNo.join(", ")}\n\nNomor ini akan ditolak saat upload berikutnya.`)) return;
+
+            let removed = 0;
+            Object.keys(databaseMaster).forEach(k => {
+                if (target.has(noKunciSJ(k))) { delete databaseMaster[k]; removed++; }
+            });
+            shipmentTerinput = shipmentTerinput.filter(x => !target.has(noKunciSJ(x)));
+
+            const ada = new Set((sjDiblokir || []).map(noKunciSJ));
+            sjDiblokir = (sjDiblokir || []).concat([...target].filter(k => !ada.has(k)));
+            localStorage.setItem('gudang_sj_diblokir', JSON.stringify(sjDiblokir));
+
+            persistDatabaseAll();
+            updateDatabaseStatusUI();
+            refreshAfterDatabaseChange();
+            alert(`${removed} data dihapus. ${target.size} nomor diblokir.`);
+        }
+
+        function inputNomorSJ(pesan) {
+            return String(prompt(pesan) || "").split(/[\s,;]+/).filter(Boolean);
+        }
+
+        function hapusPerNomorSJ() {
+            hapusDanBlokirSJ(inputNomorSJ("Nomor Surat Jalan yang dihapus (boleh banyak, pisahkan koma/spasi):"));
+        }
+
+        function bukaBlokirSJ() {
+            if (!(sjDiblokir || []).length) { alert("Belum ada nomor surat jalan yang diblokir."); return; }
+            const buka = new Set(inputNomorSJ(`Nomor diblokir (${sjDiblokir.length}):\n${sjDiblokir.slice(-30).join(", ")}\n\nKetik nomor yang mau dibuka blokirnya:`).map(noKunciSJ));
+            if (!buka.size) return;
+            const sisa = sjDiblokir.filter(x => !buka.has(noKunciSJ(x)));
+            const jumlah = sjDiblokir.length - sisa.length;
+            sjDiblokir = sisa;
+            localStorage.setItem('gudang_sj_diblokir', JSON.stringify(sjDiblokir));
+            alert(`${jumlah} nomor dibuka blokirnya. Upload ulang file-nya agar data masuk lagi.`);
+        }
+
         function deleteDatabaseItem(type, key) {
+            if (type === "Shipment") { hapusDanBlokirSJ([key]); return; }
             if (!confirm(`Hapus data ${type} dengan kunci "${key}"?`)) return;
 
             if (type === "Faktur") {
@@ -6782,7 +6839,7 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             const { error: errSP } = await sb.from('status_pesanan').delete().gt('id', 0);
             if (errSP && !/status_pesanan|schema cache|does not exist/i.test(errSP.message || '')) { alert('Gagal menghapus Status Pesanan di server: ' + errSP.message); return; }
             spResetIndeks();
-            const { error: errReset } = await sb.from('app_store').delete().in('key', SHARED_KEYS.filter(k => k !== 'gudang_input_po' && k !== 'gudang_delivery_proses' && k !== 'gudang_sp_diblokir'));
+            const { error: errReset } = await sb.from('app_store').delete().in('key', SHARED_KEYS.filter(k => k !== 'gudang_input_po' && k !== 'gudang_delivery_proses' && k !== 'gudang_sp_diblokir' && k !== 'gudang_sj_diblokir'));
             if (errReset) { alert('Gagal menghapus data di server: ' + errReset.message); return; }
             keys.forEach(k => localStorage.removeItem(k));
             location.reload();
@@ -7224,12 +7281,36 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
         }
 
         // Daftar OS GI SO sesuai pencarian & filter Tanggal GI. Dipakai tabel dan ekspor.
+        // Samakan format nomor: abaikan spasi, nol di depan, dan akhiran ".0" dari Excel.
+        function noKunciSJ(v) {
+            return dbKey(v).replace(/\s+/g, "").replace(/\.0+$/, "").replace(/^0+(?=\d)/, "");
+        }
+
+        // Semua nomor surat jalan / delivery yang sudah ada di Laporan Pengiriman.
+        function nomorSudahDiLaporan() {
+            const set = new Set();
+            (transaksiData || []).forEach(t => {
+                const k = noKunciSJ(t.shipment);
+                if (!k) return;
+                set.add(k);
+                // bila DB Surat Jalan punya kolom Delivery, nomor itu juga dianggap sudah terkirim
+                const m = databaseMaster[t.shipment] || databaseMaster[dbKey(t.shipment)];
+                if (m) {
+                    const d = noKunciSJ(getRowValue(m, ["no delivery", "delivery", "delivery no", "nomor delivery", "delivery number"]));
+                    if (d) set.add(d);
+                }
+            });
+            return set;
+        }
+
         function getDaftarOSGISO() {
             const q=dbText(document.getElementById("searchGISO")?.value).toLowerCase();
             const start=document.getElementById("gisoStart")?.value||"";
             const end=document.getElementById("gisoEnd")?.value||"";
 
+            const terkirim=nomorSudahDiLaporan();
             return Object.keys(databaseGISO).map(k=>({_key:k,...databaseGISO[k]})).filter(x=>{
+                if(terkirim.has(noKunciSJ(x.shipment))||terkirim.has(noKunciSJ(x.no_delivery||x._key)))return false;
                 const blob=JSON.stringify(x).toLowerCase();
                 const d=cleanDateOnly(x.tgl_gi||getUploadedDate(x));
                 return (!q||blob.includes(q))&&inDateRange(d,start,end);
@@ -7260,6 +7341,7 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             if(!tbody)return;
 
             let data=getDaftarOSGISO();
+            currentPageGISO=Math.min(currentPageGISO,Math.max(1,Math.ceil(data.length/rowsPerPage)));
 
             const pageStart=(currentPageGISO-1)*rowsPerPage;
             const page=data.slice(pageStart,pageStart+rowsPerPage);
@@ -11487,106 +11569,6 @@ if (_sudahAda) {
                 navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW gagal didaftarkan', e); });
             });
         }
-    </script>
-    <script>
-        // ============================================================
-        // NOTIFIKASI PEMBARUAN: bila index.html di server berubah (setelah Anda upload versi baru),
-        // semua user yang sedang membuka web melihat banner "Perbarui Sekarang".
-        // Dicek lewat penanda ETag / Last-Modified file (otomatis, tanpa nomor versi manual).
-        // ============================================================
-        (function () {
-            if (location.protocol === 'file:') return;
-            var URL_CEK = location.origin + location.pathname;
-            var dasar = null, tertunda = 0, sudahTampil = false, jedaSampai = 0;
-            function tandaFile() {
-                return fetch(URL_CEK + '?_cek=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(function (r) {
-                    if (!r.ok) return null;
-                    return (r.headers.get('etag') || '') + '|' + (r.headers.get('last-modified') || '') + '|' + (r.headers.get('content-length') || '');
-                }).catch(function () { return null; });
-            }
-            function tampilBanner() {
-                if (document.getElementById('bannerPembaruan')) return;
-                var b = document.createElement('div');
-                b.id = 'bannerPembaruan';
-                b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:20000;background:#0d6efd;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:.92rem;';
-                b.innerHTML = '<span><i class="fas fa-cloud-arrow-down me-2"></i><b>Pembaruan baru tersedia.</b> Unduh versi terbaru supaya fitur &amp; data tidak ada yang tertinggal.</span>' +
-                    '<button type="button" id="btnPerbarui" style="background:#fff;color:#0d6efd;border:0;border-radius:8px;padding:5px 14px;font-weight:700;">Perbarui Sekarang</button>' +
-                    '<button type="button" id="btnNanti" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:8px;padding:5px 12px;">Nanti</button>';
-                document.body.appendChild(b);
-                document.getElementById('btnPerbarui').onclick = perbarui;
-                document.getElementById('btnNanti').onclick = function () { b.remove(); jedaSampai = Date.now() + 10 * 60000; };
-            }
-            function perbarui() {
-                if (typeof window.sbAdaDataBelumTersimpan === 'function' && window.sbAdaDataBelumTersimpan()) {
-                    alert('Masih ada data yang belum tersimpan ke server. Tunggu sampai banner merah hilang, lalu klik Perbarui lagi.');
-                    return;
-                }
-                var tugas = [];
-                try { if (navigator.serviceWorker) tugas.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
-                try { if (window.caches) tugas.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
-                Promise.all(tugas).catch(function () {}).then(function () { location.reload(); });
-            }
-            function cek() {
-                if (document.hidden) return;
-                tandaFile().then(function (t) {
-                    if (!t) return;
-                    if (dasar === null) { dasar = t; return; }
-                    if (t !== dasar && Date.now() >= jedaSampai) tampilBanner();
-                });
-            }
-            window.addEventListener('load', function () { cek(); setInterval(cek, 90000); });
-            document.addEventListener('visibilitychange', function () { if (!document.hidden) cek(); });
-        })();
-    </script>
-    <script>
-        // ============================================================
-        // PENGUMUMAN: UNDUH APLIKASI TERBARU (muncul sekali per versi pengumuman di tiap perangkat)
-        // Untuk mengumumkan lagi: ganti VERSI. Bila punya file APK / link unduhan: isi LINK_UNDUH.
-        // ============================================================
-        (function () {
-            var VERSI = '2026-12-04-tab';
-            var LINK_UNDUH = '';
-            var KUNCI = 'movaz_pengumuman_app';
-            var promptPasang = null;
-            window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); promptPasang = e; });
-            function sudahDibaca() { try { return localStorage.getItem(KUNCI) === VERSI; } catch (e) { return false; } }
-            function tandai() { try { localStorage.setItem(KUNCI, VERSI); } catch (e) {} }
-            function tampil() {
-                if (sudahDibaca() || document.getElementById('pengumumanApp')) return;
-                var d = document.createElement('div');
-                d.id = 'pengumumanApp';
-                d.style.cssText = 'position:fixed;inset:0;z-index:21000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
-                d.innerHTML = '<div role="dialog" aria-modal="true" style="background:#fff;border-radius:20px;max-width:380px;width:100%;max-height:92vh;overflow:auto;padding:24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25);">' +
-                    '<img src="icon-192.png?v=3" alt="" width="64" height="64" style="border-radius:16px;margin-bottom:12px;" onerror="this.remove()">' +
-                    '<div style="font-weight:800;font-size:1.15rem;color:#1e293b;">&#128226; Pengumuman Pembaruan Aplikasi</div>' +
-                    '<p style="color:#64748b;font-size:.9rem;margin:8px 0 14px;">Yth. Bapak/Ibu Pengguna,<br>Aplikasi MOVA-Z versi terbaru telah tersedia dengan pembaruan sebagai berikut:</p>' +
-                    '<div style="text-align:left;background:#f5f7ff;border:1px solid #e0e7ff;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:.84rem;color:#475569;">' +
-                    '<b style="color:#3f4a9e;">Penambahan Tab pada Menu Status Pesanan</b><br>Status pesanan kini dapat dilihat melalui tab: Semua, Pengemasan, Billing, Menunggu Antar, Sedang Diantar, dan Terantar.</div>' +
-                    '<p style="color:#64748b;font-size:.85rem;margin:0 0 16px;">Dimohon untuk mengunduh aplikasi versi terbaru agar fitur tersebut dapat digunakan. Terima kasih atas perhatian Bapak/Ibu.</p>' +
-                    '<div id="petunjukApp" style="display:none;text-align:left;background:#eef6ff;border-radius:12px;padding:12px 14px;font-size:.83rem;color:#334155;margin-bottom:14px;">' +
-                    '<b>Android (Chrome):</b> Silakan tekan menu &#8942;, kemudian pilih <b>Instal aplikasi</b> atau <b>Tambahkan ke layar utama</b>.<br><br>' +
-                    '<b>iPhone (Safari):</b> Silakan tekan tombol <b>Bagikan</b>, kemudian pilih <b>Tambah ke Layar Utama</b>.<br><br>' +
-                    'Apabila aplikasi telah terpasang, mohon tutup dan buka kembali aplikasi.</div>' +
-                    '<button type="button" id="btnUnduhApp" style="width:100%;background:#4f6fe0;color:#fff;border:0;border-radius:12px;padding:11px;font-weight:700;">Unduh Aplikasi Terbaru</button>' +
-                    '<button type="button" id="btnTutupApp" style="width:100%;background:none;color:#64748b;border:0;padding:10px;margin-top:4px;font-weight:600;">Nanti</button></div>';
-                document.body.appendChild(d);
-                var tutup = document.getElementById('btnTutupApp');
-                tutup.onclick = function () { tandai(); d.remove(); };
-                document.getElementById('btnUnduhApp').onclick = function () {
-                    if (LINK_UNDUH) { tandai(); window.open(LINK_UNDUH, '_blank', 'noopener'); d.remove(); return; }
-                    if (promptPasang) {
-                        var pr = promptPasang; promptPasang = null;
-                        pr.prompt();
-                        pr.userChoice.then(function (h) { if (h && h.outcome === 'accepted') { tandai(); d.remove(); } });
-                        return;
-                    }
-                    document.getElementById('petunjukApp').style.display = 'block';
-                    this.style.display = 'none';
-                    tutup.textContent = 'Saya Mengerti';
-                };
-            }
-            window.addEventListener('load', function () { setTimeout(tampil, 1200); });
-        })();
     </script>
 </body>
 </html>
