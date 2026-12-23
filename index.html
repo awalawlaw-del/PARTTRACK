@@ -4092,6 +4092,33 @@ window.demoBoot = async function () {
                 .split(/[\/&,]/).map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean);
         }
 
+        // ------------------------------------------------------------
+        // TOLERANSI TYPO NAMA: "TIO" / "TIYO" / "TYO" dibaca sebagai orang yang sama.
+        // ------------------------------------------------------------
+        // Kunci ejaan: Y = I, OE = U, DJ = J, huruf dobel dianggap satu.
+        function kunciEjaan(t) {
+            return String(t || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '')
+                .replace(/OE/g, 'U').replace(/DJ/g, 'J').replace(/Y/g, 'I')
+                .replace(/([A-Z])\1+/g, '$1');
+        }
+        function namaMirip(a, b) {
+            const x = kunciEjaan(a), y = kunciEjaan(b);
+            if (!x || !y) return false;
+            if (x === y) return true;
+            return x[0] === y[0] && Math.min(x.length, y.length) >= 4 && jarakEdit(x, y) <= 1;   // typo 1 huruf, huruf depan harus sama (RUDI bukan BUDI)
+        }
+        // Ubah nama yang typo menjadi ejaan terdaftar. Nama yang persis terdaftar tidak diubah;
+        // kalau mirip ke lebih dari satu orang, dibiarkan (tidak menebak).
+        function bakukanNama(token) {
+            const set = driverTetapSet();
+            if (set.has(token)) return token;
+            const daftar = Array.from(set);
+            let calon = daftar.filter(n => kunciEjaan(n) === kunciEjaan(token));
+            if (!calon.length) calon = daftar.filter(n => namaMirip(n, token));
+            return calon.length === 1 ? calon[0] : token;
+        }
+        function pecahNamaBaku(v) { return pecahNamaDriver(v).map(bakukanNama); }
+
         // Plat mobil disimpan di dalam data yang sama (kunci khusus __PLAT__: { "AMIR/TYO": "B 1234 XX" }).
         const KUNCI_PLAT = '__PLAT__';
         function daftarNamaDriver() { return Object.keys(databaseDriverGPS).filter(k => k !== KUNCI_PLAT); }
@@ -4126,7 +4153,7 @@ window.demoBoot = async function () {
         // Driver Tetap = salah satu nama (per orang) ada di daftar terdaftar.
         function isDriverTetapNama(nama) {
             const set = driverTetapSet();
-            return pecahNamaDriver(nama).some(t => set.has(t));
+            return pecahNamaBaku(nama).some(t => set.has(t));
         }
         function isDriverTetapItem(item) {
             if (!item) return false;
@@ -4137,7 +4164,7 @@ window.demoBoot = async function () {
         // Semua nama terdaftar (kunci di databaseDriverGPS) yang cocok dengan nama pada surat jalan.
         // Nama yang persis sama dengan yang terdaftar selalu menang (hasilnya 1 saja).
         function cocokDriverTerdaftar(nama) {
-            const tokens = pecahNamaDriver(nama);
+            const tokens = pecahNamaBaku(nama);
             if (tokens.length === 0) return [];
             const names = daftarNamaDriver();
             const persis = names.find(n => pecahNamaDriver(n).join('/') === tokens.join('/'));
@@ -4836,7 +4863,7 @@ window.demoBoot = async function () {
                 }
             } else if (currentRole === 'driver') {
                 const userKey = dbKey(currentUsername);
-                deliveriesToday.filter(item => dbKey(item.driver) === userKey || dbKey(item.driver).includes(userKey)).forEach(item => {
+                deliveriesToday.filter(sjMilikDriverLogin).forEach(item => {
                     const shipment = dbText(item.shipment || item.no_sj || '-');
                     const dealer = namaDealerItem(item);
                     const id = `delivery_${today}_${shipment}_${userKey}`;
@@ -8882,11 +8909,13 @@ let keyword = document.getElementById('searchFakturSJ').value.trim().toLowerCase
             });
             if (!kata.length) return true;   // identitas tidak diketahui -> jangan sembunyikan apa pun
             const token = pecahNamaDriver(item.driver).flatMap(t => t.split(/\s+/)).filter(Boolean);
-            return token.some(t => kata.some(k => {
+            const kataBaku = kata.map(bakukanNama);
+            const terdaftar = driverTetapSet();
+            return token.map(bakukanNama).some(t => kataBaku.some(k => {
                 if (t === k) return true;
-                const pendek = Math.min(t.length, k.length);
-                if (pendek >= 4 && jarakEdit(t, k) <= 1) return true;   // typo 1 huruf
-                return false;
+                // dua nama yang sama-sama terdaftar adalah orang berbeda (mis. BUDI vs RUDI)
+                if (terdaftar.has(t) && terdaftar.has(k)) return false;
+                return namaMirip(t, k);
             }));
         }
 
@@ -9972,7 +10001,7 @@ if (_sudahAda) {
 
         function lapArmadaItem(item, tetapSet) {
             const drv = dbKey(item.driver);
-            if (pecahNamaDriver(item.driver).some(t => tetapSet.has(t))) return LAP_ARMADA[0];
+            if (pecahNamaBaku(item.driver).some(t => tetapSet.has(t))) return LAP_ARMADA[0];
             const exp = dbKey(item.expedisi);
             if (LAP_ARMADA_LAIN_KEYWORDS.some(k => drv.includes(k) || exp.includes(k))) return LAP_ARMADA[2];
             return LAP_ARMADA[1];
