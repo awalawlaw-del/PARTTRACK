@@ -6637,6 +6637,44 @@ shipmentTerinput = [...new Set(transaksiData.map(t => t.shipment))]; // sumber k
             try { refreshInboxBadge(); } catch(e) {}
         }
 
+        // ------------------------------------------------------------
+        // SJ yang tersimpan "GENERAL CUSTOMER" (DB Surat Jalan belum masuk saat input)
+        // dilengkapi otomatis begitu nomornya muncul di database.
+        // ------------------------------------------------------------
+        function lengkapiGeneralCustomer() {
+            if (currentRole !== 'admin' && currentRole !== 'warehouse') return;
+            const umum = v => ['', 'GENERAL', 'GENERAL CUSTOMER'].includes(String(v || '').trim().toUpperCase());
+            const target = (transaksiData || []).filter(t => t.jenis_dokumen !== 'SP' && umum(t.nama_dealer));
+            if (!target.length) return;
+            const master = {};
+            Object.keys(databaseMaster || {}).forEach(k => { master[dbKey(k)] = databaseMaster[k]; });
+            let jumlah = 0;
+            target.forEach(t => {
+                const d = master[dbKey(t.shipment)];
+                if (!d || umum(d.nama_customer)) return;
+                t.nama_dealer = d.nama_customer;
+                const dealer = cariMasterDealer('', d.nama_customer);
+                if (dealer) t.no_customer = getDealerMasterFields(dealer).customerNo || t.no_customer;
+                if (!t.no_faktur || t.no_faktur === '-') t.no_faktur = d.billing || '-';
+                if (!t.isi_barang) t.isi_barang = d.isi_barang || '';
+                if (d.jenis_kemasan) t.jenis_kemasan = d.jenis_kemasan;
+                const nama = String(d.nama_customer).trim().toUpperCase();
+                const eksp = d.ekspedisi || databaseDealerEkspedisi[nama];
+                if (eksp && eksp !== 'BELUM ADA EKSPEDISI' && (!t.expedisi || t.expedisi === 'REGULER')) t.expedisi = eksp;
+                t.total_db = parseInt(d.jumlah_koli) || t.total_db || null;   // koli yang diinput tidak diubah
+                const faktur = cleanDateOnly(getTanggalFakturTerbaru(t.no_faktur) || d.tgl_faktur || '');
+                const kirim = cleanDateOnly(t.tgl_kirim || t.tgl_kirim_raw);
+                const hari = Math.ceil((new Date(kirim) - new Date(faktur)) / 86400000);
+                if (faktur && !isNaN(hari)) t.leadTimeVal = Math.max(0, hari);
+                jumlah++;
+            });
+            if (!jumlah) return;
+            localStorage.setItem('gudang_transaksi', JSON.stringify(transaksiData));
+            try { renderLaporanUlang(); } catch (e) {}
+        }
+        // dicek berkala, di luar proses sinkron supaya hasilnya ikut tersimpan ke server
+        setInterval(() => { try { lengkapiGeneralCustomer(); } catch (e) { console.warn('lengkapi customer', e); } }, 10000);
+
         function getRecordDate(item, type) {
             if (!item) return "";
             if (type === "Faktur") return cleanDateOnly(item.tgl_faktur);
